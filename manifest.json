@@ -1,0 +1,1 @@
+{"name":"Desk Log","short_name":"Desk Log","start_url":"./?rec=1","scope":".","display":"standalone","launch_handler":{"client_mode":"navigate-existing"},"background_color":"#1d2630","theme_color":"#1d2630","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
