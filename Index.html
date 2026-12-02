@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d2630">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<title>Desk Log</title>
+<style id="css">
+:root{--bg:#e9ecef;--ink:#1d2630;--mute:#66727f;--card:#fff;--line:#cfd6dd;--acc:#0f7b8a;--rec:#e5484d}
+@media(prefers-color-scheme:dark){:root{--bg:#141b23;--ink:#e6ebf0;--mute:#8d9aa8;--card:#1e2833;--line:#30404f;--acc:#3fb6c6}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+#home{max-width:640px;margin:0 auto;padding:20px 16px}
+h1{font-size:20px;margin:0}
+.sub{color:var(--mute);margin:2px 0 14px}
+#widget{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+body.pip{background:var(--card)}
+body.pip #widget{border:0;border-radius:0;min-height:100vh}
+.bar{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+#mic{width:52px;height:52px;border-radius:50%;border:0;background:var(--rec);color:#fff;font-size:22px;cursor:pointer;flex:none}
+#mic.on{animation:p 1.1s infinite}
+@keyframes p{50%{box-shadow:0 0 0 10px rgba(229,72,77,.2)}}
+@media(prefers-reduced-motion:reduce){#mic.on{animation:none}}
+#live{flex:1;color:var(--mute);font-size:14px;min-width:0}
+#live button{margin-left:6px}
+button.s{border:1px solid var(--line);background:none;color:var(--ink);border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer}
+.t{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
+.n{color:var(--acc);font-weight:600;width:20px;flex:none}
+.t div{flex:1;min-width:0;overflow-wrap:anywhere}
+.t small{display:block;color:var(--mute)}
+.t .x{color:var(--rec)}
+.empty{color:var(--mute);padding:14px 0 4px}
+#tools{display:flex;gap:8px;margin-top:14px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="home">
+  <h1>Desk Log</h1>
+  <p class="sub" id="today"></p>
+  <div id="widget">
+    <div class="bar">
+      <button id="mic" title="Record a task">●</button>
+      <span id="live">Tap the dot and say your task. Say “trash 2” to remove one.</span>
+      <button class="s" id="float">Float</button>
+    </div>
+    <div id="list"></div>
+  </div>
+  <div id="tools">
+    <button class="s" id="exp">Export</button>
+    <button class="s" id="imp">Import</button>
+    <input type="file" id="file" accept=".json" hidden>
+  </div>
+</div>
+
+<script>
+const KEY="desklog.v1", $=s=>document.querySelector(s);
+let tasks=[], rec=null, pip=null, timer=null;
+const load=()=>{try{tasks=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){tasks=[]}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(tasks))}catch(e){}};
+load();
+const day=t=>new Date(t).toLocaleDateString([], {weekday:"short",day:"numeric",month:"short"});
+$("#today").textContent=day(Date.now())+" · tasks stay here until you trash them";
+
+/* ---------- list ---------- */
+function render(){
+  const L=$("#list");L.innerHTML="";
+  if(!tasks.length){L.innerHTML='<div class="empty">Nothing open. Record your first task.</div>';return}
+  tasks.forEach((t,i)=>{
+    const age=Math.floor((Date.now()-t.created)/864e5);
+    const r=document.createElement("div");r.className="t";
+    r.innerHTML='<span class="n"></span><div><span></span><small></small></div><button class="s x">Trash</button>';
+    r.querySelector(".n").textContent=i+1;
+    r.querySelector("div span").textContent=t.text;
+    r.querySelector("small").textContent="Added "+day(t.created)+(age>0?" · "+age+(age===1?" day":" days")+" open":"");
+    r.querySelector(".x").onclick=()=>trash([i]);
+    L.append(r);
+  });
+}
+function say(msg,undo){
+  const el=$("#live");el.textContent=msg;
+  if(undo){const b=document.createElement("button");b.className="s";b.textContent="Undo";b.onclick=()=>{undo();el.textContent="Restored."};el.append(b)}
+  clearTimeout(timer);timer=setTimeout(()=>{el.textContent="Tap the dot and say your task."},7000);
+}
+function trash(idx){
+  const gone=idx.map(i=>tasks[i]).filter(Boolean), before=[...tasks];
+  tasks=tasks.filter((_,i)=>!idx.includes(i));save();render();
+  say("Trashed "+(gone.length===1?gone[0].text:gone.length+" tasks"),()=>{tasks=before;save();render()});
+}
+
+/* ---------- voice ---------- */
+const NUM={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,first:1,second:2,third:3,fourth:4,fifth:5};
+function handle(s){
+  s=s.trim();if(!s)return;
+  const m=s.toLowerCase().match(/^trash\s+(.*)$/);
+  if(!m){tasks.push({id:Date.now(),text:s.charAt(0).toUpperCase()+s.slice(1),created:Date.now()});save();render();say("Added: "+s);return}
+  const a=m[1].replace(/[.!]$/,"");
+  if(/^(all|everything)/.test(a)){trash(tasks.map((_,i)=>i));return}
+  const d=a.match(/\d+/), w=a.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth)\b/);
+  const n=d?+d[0]:(w?NUM[w[1]]:0);
+  const i=n?n-1:tasks.findIndex(t=>t.text.toLowerCase().includes(a.replace(/^(the|task)\s+/,"")));
+  if(i<0||!tasks[i])say("No task matches “"+a+"”.");else trash([i]);
+}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function toggle(){
+  if(!SR){say("Voice needs Chrome or Edge.");return}
+  if(rec){rec.stop();return}
+  let heard="";
+  rec=new SR();rec.lang=navigator.language||"en-GB";rec.interimResults=true;
+  rec.onresult=e=>{heard=[...e.results].map(r=>r[0].transcript).join(" ");$("#live").textContent="… "+heard};
+  rec.onerror=e=>say("Mic problem: "+e.error);
+  rec.onend=()=>{rec=null;$("#mic").classList.remove("on");handle(heard)};
+  try{rec.start();$("#mic").classList.add("on");$("#live").textContent="Listening…"}catch(e){rec=null}
+}
+$("#mic").onclick=toggle;
+
+/* ---------- floating window ---------- */
+$("#float").onclick=async()=>{
+  if(pip){pip.close();return}
+  if(!window.documentPictureInPicture){say("Floating needs Chrome or Edge 116+.");return}
+  pip=await documentPictureInPicture.requestWindow({width:380,height:320});
+  pip.document.head.append($("#css").cloneNode(true));
+  pip.document.body.className="pip";
+  const w=$("#widget");pip.document.body.append(w);$("#float").textContent="Dock";
+  pip.addEventListener("pagehide",()=>{$("#home").insertBefore(w,$("#tools"));pip=null;$("#float").textContent="Float"});
+};
+// the Float/Dock button lives inside the widget, so it stays reachable in the floating window
+
+/* ---------- export / import / sync between windows ---------- */
+$("#exp").onclick=()=>{
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(tasks,null,1)],{type:"application/json"}));
+  a.download="desklog-"+new Date().toISOString().slice(0,10)+".json";a.click();
+};
+$("#imp").onclick=()=>$("#file").click();
+$("#file").onchange=async e=>{
+  try{const inc=JSON.parse(await e.target.files[0].text());const ids=new Set(tasks.map(t=>t.id));
+    inc.forEach(t=>{if(t&&t.text&&!ids.has(t.id))tasks.push(t)});tasks.sort((a,b)=>a.created-b.created);save();render();say("Imported.")}
+  catch(err){say("That file isn't a Desk Log export.")}
+};
+addEventListener("storage",e=>{if(e.key===KEY){load();render()}});
+
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+render();
+// launched from the taskbar icon (start_url has ?rec=1): start recording straight away
+if(location.search.includes("rec=1")){history.replaceState(null,"","./");setTimeout(toggle,300)}
+</script>
+</body>
+</html>
